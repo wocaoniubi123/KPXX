@@ -1,3 +1,5 @@
+import 'dart:async'; // ★ 2026-12-04：`unawaited` —— 点收藏时把这条顶到最顶层，不阻塞打开详情
+
 import 'package:flutter/gestures.dart'
     show MultiDragGestureRecognizer, DelayedMultiDragGestureRecognizer;
 import 'package:flutter/material.dart';
@@ -15,8 +17,25 @@ import 'sites.dart';
 
 /// 收藏列表（底栏第 3 格「收藏」进来）。
 /// 点一条 = 回到该篇详情，**并从上一次的进度续播**（进度仍归播放记录 ☠ —— 两份存储互不牵连 ✅）。
-class FavoritesPage extends StatelessWidget {
+class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
+
+  @override
+  State<FavoritesPage> createState() => _FavoritesPageState();
+}
+
+/// ★ 2026-12-04（用户要求「点进去之后就要显示到最顶层」）：原来是无状态，现在只为持一个
+///   `ScrollController` —— 从收藏点进详情、看完返回时把列表**滚回最顶部**（见 `_open` 末尾 ✅）。
+///   其余逻辑一个字没动 ✅
+class _FavoritesPageState extends State<FavoritesPage> {
+  /// 列表滚动控制器（只有 `_open` 返回时用一次，见文件末尾 ✅）
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +107,10 @@ class FavoritesPage extends StatelessWidget {
           // ★ 2026-10-21（用户拍板 A）：支持**长按拖拽排序**（150ms 触发，比默认 500ms 灵敏）；
           //   拖完把 key 顺序存进 `Favorites.setOrder()`（持久化到 `fav_order`）。
           return ReorderableListView.builder(
+            // ★ 2026-12-04（用户要求）：把控制器交给列表 ⇒ 从详情返回时能滚回顶部
+            //   ⚠️ `ReorderableListView` 的参数名是 `scrollController`（不是 `controller` —— 实测报错
+            //   `undefined_named_parameter`，见 flutter 3.47 源码 `reorderable_list.dart:291` ✅）
+            scrollController: _scroll,
             padding: const EdgeInsets.symmetric(vertical: 6),
             itemCount: list.length,
             buildDefaultDragHandles: false, // 用下面每行自己的 150ms 长按监听器
@@ -182,7 +205,12 @@ class FavoritesPage extends StatelessWidget {
   }
 
   /// 点一条收藏 → 该篇详情（进度照旧走播放记录续播 ✅）
-  void _open(BuildContext context, FavoriteItem it) {
+  ///
+  /// ★ 2026-12-04（用户要求「点进去之后就要显示到最顶层」）：改成异步 —— 等详情页关掉后
+  ///   把收藏列表**滚回最顶部**。为什么这样正好对上：返回时这条已按「最近观看」排到最前
+  ///   （`favorites.dart:181 _byRecency`），列表位置却还停在原处 ⇒ 用户看不到它；
+  ///   滚顶之后它就在第一行 ✅。
+  Future<void> _open(BuildContext context, FavoriteItem it) async {
     // 站点名反查 SiteEntry（收藏是按站点名存的）；站点改名/下线就跳过
     final site = kSites.where((s) => s.name == it.site).toList();
     if (site.isEmpty) {
@@ -193,7 +221,12 @@ class FavoritesPage extends StatelessWidget {
       );
       return;
     }
-    Navigator.of(context).push(
+    // ★ 2026-12-04（用户要求「点进去之后就要显示到最顶层」）：**点下去这一下就顶到最前**
+    //   —— 不等播放、不等 `touch`（点进去不播时 `touch` 一次都不写；拖拽过的条目还会被 `_order`
+    //   钉在后段，两条原因见 `favorites.dart` 的 `bump` 注释 ✅）。
+    //   不 await：详情页该立刻打开，落盘在后台走 ✅
+    unawaited(Favorites.i.bump(it.site, it.url));
+    await Navigator.of(context).push(
       MaterialPageRoute(
         settings: const RouteSettings(name: '详情页'),
         builder: (_) => PageBg(
@@ -210,6 +243,9 @@ class FavoritesPage extends StatelessWidget {
         ),
       ),
     );
+    // ★ 2026-12-04（用户要求）：从详情页回来 ⇒ 列表回到最顶层（条件：还在页面上、列表已挂载）
+    if (!mounted) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 }
 

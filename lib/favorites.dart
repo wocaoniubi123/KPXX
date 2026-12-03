@@ -288,6 +288,27 @@ class Favorites extends ChangeNotifier {
     }
   }
 
+  /// ★ 2026-12-04（用户要求「点进去之后就要显示到最顶层」）：**把一条收藏顶到列表最前**。
+  ///
+  /// 为什么单开这个方法（不能靠 `touch`）：
+  ///   · `touch` 只在**真有播放进度**时才被调用 —— `detail_page.dart:434` 的条件是
+  ///     `pos > 0 && dur > 0`；点进详情看一眼、没播就退出来 ⇒ 一次都不写 ⇒ 顺序不动 ✅；
+  ///   · 手动拖拽过的条目被 `_order` 钉在列表**后段**（`items` 里把 `ordered` 拼在 `rest` 后面）
+  ///     ⇒ 就算时间戳更新了也浮不上来 ✅。
+  /// 所以这里两件事一起做：`lastViewAt = now` + 把它从 `_order` 里摘掉
+  /// （摘掉 = 回到 `rest` 段，按「最近观看」自动排第一；其余条目的相对顺序不动 ✅）。
+  Future<void> bump(String site, String url) async {
+    final k = '$site|$url';
+    final old = _m[k];
+    if (old == null) return; // 没收藏过 ⇒ 空操作（绝不新建 ☠）
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _m[k] = old.copyWith(lastViewAt: now);
+    _order.remove(k);
+    _savedMs[k] = now;
+    notifyListeners();
+    await save();
+  }
+
   Future<void> remove(String key) async {
     if (_m.remove(key) == null) return; // 本来就没有 ⇒ 不白写一次盘
     _savedMs.remove(key);

@@ -1046,4 +1046,26 @@
 ///   ⚠️ 未改 `FavoriteItem` / `PlayRecord` 的 JSON 结构（不加字段）⇒ 老数据零兼容成本
 ///   ☑️ 未验证：iOS / 安卓真机（目录在这两端分别是 Documents / app_flutter，代码同一套 API）
 ///   号序：本次云推 ⇒ **1.7.8** ☑️（versionCode 178）
-const String kAppVersion = '1.7.8';
+///
+/// ★ 2026-12-04：**1.7.8 → 1.7.9**（**收藏页：点过的那条顶到列表最顶层**）：
+///
+///   🛢️ 用户实报：「收藏页的视频点进去出来还是在原来的位置」——
+///     期望 = 点过的那条回到列表**第一行**（不是"整页滚动条回到顶部"那种理解）。
+///   🔍 根因两条（都已核对源码，不是推测）：
+///     · `touch` 只在**真有播放进度**时才被调用 —— `detail_page.dart:434` 的条件是
+///       `pos > 0 && dur > 0` ⇒ 点进详情看一眼、没播就退出来，一次都不写 ⇒ 顺序不动；
+///     · 手动拖拽过的条目被 `_order` 钉在**列表后段**（`favorites.dart:159` 把 `ordered`
+///       拼在 `rest` 后面）⇒ 就算时间戳更新也浮不上来。
+///   ✅ 做法：
+///     · `favorites.dart` 新增 `bump(site, url)`：`lastViewAt = now` + **把它从 `_order` 里摘掉**
+///       ⇒ 回到 `rest` 段按「最近观看」自动排第一；其余条目的相对顺序不动 ✅
+///     · `favorites_page.dart` 的 `_open()`：**点下去先调 `bump()` 再 push 详情页**
+///       （`unawaited`，不阻塞打开；落盘后台走）⇒ 点这一下它就顶到最前 ✅
+///     · 顺带：`FavoritesPage` 从无状态改成有状态，持一个 `ScrollController`，
+///       从详情页返回时 `_scroll.jumpTo(0)` ⇒ 位置在第一行 + 视口也在顶部 ✅
+///       （⚠️ `ReorderableListView` 的参数名是 `scrollController` 而不是 `controller`）
+///   ⚠️ 行为变化（已告知用户）：点过的条目会**从手动拖拽顺序里被摘出**（其余条目顺序照旧）——
+///     不摘就顶不上去，二选一，按用户要求选"顶上去"。
+///   ☑️ 未验证：iOS / 安卓真机（同一套 Flutter API，Windows 调试端已实测入口行为）
+///   号序：本次云推 ⇒ **1.7.9** ☑️（versionCode 179）
+const String kAppVersion = '1.7.9';
