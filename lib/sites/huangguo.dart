@@ -497,9 +497,17 @@ class HuangguoSite extends SiteUi {
     final kk = k ?? key;
     // 以 / 开头 = 站内路径型列表（精选推荐/最近上新/专题/排行榜/吃瓜黑料）
     // 否则是频道 slug；只有一层排序：子分类 key 就是 sort 值，没选就按最新
-    final res = kk.startsWith('/')
-        ? await pageList(kk, page: page)
-        : await list(key, sort: kk == key ? 'latest' : kk, page: page);
+    // ★ 2026-12-29（新站新 UI）：频道页的「精选推荐」不再是 JSON 排序 ——
+    //   实测 `/api/videos/category/ai-duanju?sort=random` ⇒ `{"status":0,"msg":"请求参数无效"}`；
+    //   站方把它改成了页面 `/ai-duanju/random/`（与 AI漫剧 同形态）⇒ 走 pageList ✅
+    final List<Article> res;
+    if (kk.startsWith('/')) {
+      res = await pageList(kk, page: page);
+    } else if (kk == 'random') {
+      res = await pageList('/$key/random/', page: page);
+    } else {
+      res = await list(key, sort: kk == key ? 'latest' : kk, page: page);
+    }
     // ★【常驻诊断】列表解析结果：站名 + key + 页 + 条数 + 耗时 ✓
     if (AppSettings.i.logConsole) debugPrint('[LIST] ${_f.site.name} k=$key 页=$page 解析出 ${res.length} 条 ms=${sw.elapsedMilliseconds}');
     return res;
@@ -536,24 +544,34 @@ class HuangguoSite extends SiteUi {
       return res;
     }
     // 翻页形态按站点实际链接来（不猜）：
-    //   "全部"（/chigua/）→ /chigua/page/2/；子分类（/chigua/remen/ 等）→ /chigua/remen/2/；
-    //   其余路径型（/topics/xxx/ 等）→ /xxx/2/
+    //   · "全部"（/chigua/）/ 博客（/blog/）/ 专题列表（/topics/） → `/xxx/page/2/`
+    //   · 子分类（/blog/gossip/ 等）、专题内页（/topics/xxx/）      → `/xxx/2/`
+    //   ★ 2026-12-29 新站实测：`/topics/` 分页 = `/topics/page/2/`（旧站是 /topics/2/）；
+    //     `/blog/` = `/blog/page/2/`；`/blog/gossip/` = `/blog/gossip/2/`；`/original/` = `/original/2/`
+    //     其余路径型（/topics/xxx/ 等）→ /xxx/2/
     final url = page <= 1
         ? p
-        : ((p == '/chigua/' || p == '/chigua')
+        : ((p == '/chigua/' || p == '/topics/' || p == '/blog/')
             ? '${p}page/$page/'
             : '$p$page/');
     final doc = hp.parse(await _f.text(url));
     final List<Article> res;
     if (p.startsWith('/chigua')) {
       res = _hgPostCards(doc);
+    } else if (p.startsWith('/blog')) {
+      // ★ 2026-12-29（新站新 UI）：博客列表卡换成 a.hg-cate-feed__card（旧 a.hg-post-card 在 DOM 里 0 个）
+      res = _hgFeedCards(doc);
     } else if (p.startsWith('/ranks')) {
       res = _hgRankCards(doc);
     } else if (p == '/topics/') {
       // 专题列表页（/topics/）上是"专题卡"，专题自己的页面（/topics/xxx/）才是视频网格
       res = _hgTopicCards(doc);
     } else {
-      res = parseCards(doc);
+      // ★ 2026-12-29（新站新 UI）：频道/原创等页面有多个隐藏面板 + <template>（其它排序的卡也在 HTML 里）——
+      //   全页取会把别的排序的卡一起收进来（实测 `/ai-duanju/random/` 全页 56 条 vs 可见区 39 条 ☠）。
+      //   有 `div.hg-card-grid.is-active` 就只取它；没有（如专题内页 `/topics/xxx/`）就退回全页（旧行为）。
+      final scope = doc.querySelector('div.hg-card-grid.is-active');
+      res = scope == null ? parseCards(doc) : parseCardsIn(scope);
     }
     // 看：路径型列表（HTML 那套）解析出几条 —— 0 条就是该路径的卡片选择器变了。
     if (AppSettings.i.logConsole) debugPrint('[LIST] ${_f.site.name} pageList path=$p 页=$page 源码=html 解析出 ${res.length} 条 ms=${sw.elapsedMilliseconds}');
@@ -598,6 +616,43 @@ class HuangguoSite extends SiteUi {
       if (href.isEmpty || title.isEmpty) continue;
       final img = a.querySelector('img[data-src]') ?? a.querySelector('img');
       final date = (a.querySelector('.hg-post-card__date')?.text ?? '').trim();
+      out.add(Article(
+        title: title,
+        url: href,
+        cover: img?.attributes['data-src'] ?? '',
+        meta: metaDate(date),
+      ));
+    }
+    final seen = <String>{};
+    return [
+      for (final a in out)
+        if (seen.add(a.url)) a
+    ];
+  }
+
+  /// ★ 2026-12-29（新站新 UI）：博客/吃瓜帖子卡（`/blog/`、`/blog/gossip/`、`/blog/reviews/`）
+  ///   🛢️ 实测（`91e8b.ynnaguvm.cc/blog/`，2026-12-29）：
+  ///   ```html
+  ///   <a class="hg-cate-feed__card" href="/archives/1350/" …>
+  ///     <div class="hg-cate-feed__cover"><img … data-src="https://pic.bnghgs.cn/…jpeg"></div>
+  ///     <div class="hg-cate-feed__body">
+  ///       <p class="hg-cate-feed__meta">…<span class="hg-cate-feed__date">2026-12-28</span>…</p>
+  ///       <h3 class="hg-cate-feed__title">…</h3>
+  ///       <p class="hg-cate-feed__intro">…</p>
+  ///     </div>
+  ///   </a>
+  ///   ```
+  ///   旧的 `a.hg-post-card` 在新页面里只剩 CSS 里出现、DOM 0 个 ⇒ 旧 `_hgPostCards` 取不到（0 条）。
+  List<Article> _hgFeedCards(Document doc) {
+    final out = <Article>[];
+    for (final a in doc.querySelectorAll('a.hg-cate-feed__card')) {
+      final href = a.attributes['href'] ?? '';
+      final title = (a.querySelector('.hg-cate-feed__title')?.text ?? '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      if (href.isEmpty || title.isEmpty) continue;
+      final img = a.querySelector('img[data-src]') ?? a.querySelector('img');
+      final date = (a.querySelector('.hg-cate-feed__date')?.text ?? '').trim();
       out.add(Article(
         title: title,
         url: href,
@@ -657,19 +712,140 @@ class HuangguoSite extends SiteUi {
       final src = img.attributes['data-src'] ?? '';
       if (src.startsWith('http') && !images.contains(src)) images.add(src);
     }
-    // 正文里的视频（可以多个）：取 data-src；label 用视频前面最近的 <h2> 小标题
+    // 正文里的视频（可以多个）：取 data-src；label 用视频前面最近的 <h2>/<h3> 小标题
     final videos = <ArticleVideo>[];
     final body = doc.querySelector('.hg-post-detail__body');
+    final videoEls =
+        body?.querySelectorAll('div.post-video-player') ?? const <Element>[];
+    // ★ 2026-12-29（用户：「黄果短剧下面的短剧剧评都是图文。详情页你只需要展示完整的文章图文就行，
+    //   播放器不需要显示出来。就是正常的文章浏览页面就行」）：
+    //   按**正文原顺序**把 `.hg-post-detail__body` 收成块（段落 / 小标题 / 图片）——
+    //   实测 /archives/1350/（短剧剧评，2026-12-29）：body 子元素 23 个 = `<p>`×6 + `<h3>`×5 + `<img data-src>`×12。
+    //   图文帖（没有视频）⇒ 详情页用这些块渲染「文章浏览」版式（见 detail_page 的 articleMode）✅
+    final blocks = <ArticleBlock>[];
+    void addBlockText(String raw, {bool heading = false}) {
+      final t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (t.isEmpty) return;
+      blocks.add(heading ? ArticleBlock.heading(t) : ArticleBlock.text(t));
+    }
+
+    void addBlockImage(Element img) {
+      final src =
+          (img.attributes['data-src'] ?? img.attributes['src'] ?? '').trim();
+      if (src.startsWith('http')) blocks.add(ArticleBlock.image(src));
+    }
+
+    void walkMixed(Element el, {bool heading = false}) {
+      for (final n in el.nodes) {
+        if (n is dom.Text) {
+          addBlockText(n.text, heading: heading);
+        } else if (n is Element) {
+          if (n.localName == 'img') {
+            addBlockImage(n);
+          } else if (n.querySelector('img') != null) {
+            walkMixed(n, heading: heading);
+          } else {
+            addBlockText(n.text, heading: heading);
+          }
+        }
+      }
+    }
+
+    if (body != null) {
+      for (final el in body.children) {
+        final tag = el.localName ?? '';
+        final heading = RegExp(r'^h[1-4]$').hasMatch(tag);
+        if (tag == 'img') {
+          addBlockImage(el);
+        } else if (el.querySelector('img') != null) {
+          walkMixed(el, heading: heading);
+        } else {
+          addBlockText(el.text, heading: heading);
+        }
+      }
+    }
+    // ★ 2026-12-29（用户报「黄果博客·黑料吃瓜里面有视频，需要修复视频播放」）：**新 UI 的帖子视频元素
+    //   不再带 `data-src`**，改成 `data-post-id` + `data-video-index`，视频地址要调接口换：
+    //   ```html
+    //   <div class="post-video-player" id="postVideoPlayer-1" data-post-id="1349"
+    //        data-video-index="0" data-player-key="post-1"></div>
+    //   ```
+    //   站方 JS（`/static/web/js/services/playback.js` 的 `post(id)` → 模块 `modules/post-playback.js`）：
+    //     POST /api/posts/<postId>/playback   body {}
+    //     → {"status":1,"data":{"videos":[{"index":0,"url":"https://…m3u8…"}]},…}
+    //   实测（2026-12-29，/archives/1349/）：HTTP 200 / status=1 / 1 条 m3u8；
+    //   m3u8 本身 200（#EXTM3U / AES-128）✅
+    //   ⇒ 有元素但没 data-src ⇒ 调一次接口拿全部视频地址，按 `data-video-index` 对上；
+    //      老页面（带 data-src）照旧直接用 data-src（零额外请求）✅
+    final postId = () {
+      for (final p in videoEls) {
+        final id = (p.attributes['data-post-id'] ?? '').trim();
+        if (id.isNotEmpty) return id;
+      }
+      final initial = doc.querySelector('script#postInitialData')?.text ?? '';
+      if (initial.isNotEmpty) {
+        try {
+          final j = jsonDecode(initial);
+          if (j is Map && j['id'] != null) {
+            final id = '${j['id']}'.trim();
+            if (id.isNotEmpty) return id;
+          }
+        } catch (_) {
+          // 坏 JSON 忽略，继续按 URL 兜底
+        }
+      }
+      final m = RegExp(r'^/archives/(\d+)/?').firstMatch(url);
+      return m?.group(1) ?? '';
+    }();
+    final postSources = <int, String>{};
+    final needApi = videoEls.any((p) {
+      final s = p.attributes['data-src'] ?? '';
+      return !s.startsWith('http');
+    });
+    if (needApi && postId.isNotEmpty) {
+      try {
+        final r = await _f.client.post(
+          Uri.parse('https://${_f.host}/api/posts/$postId/playback'),
+          headers: {
+            'User-Agent': Site.ua,
+            'Referer': 'https://${_f.host}$url',
+            'Accept': 'application/json, text/plain, */*',
+            'Content-Type': 'application/json',
+          },
+          body: '{}',
+        ).timeout(const Duration(seconds: 12));
+        if (r.statusCode == 200) {
+          final j = jsonDecode(utf8.decode(r.bodyBytes));
+          if (j is Map && j['status'] == 1 && j['data'] is Map) {
+            final list = (j['data'] as Map)['videos'];
+            if (list is List) {
+              for (final it in list) {
+                if (it is! Map) continue;
+                final idx =
+                    int.tryParse('${it['index'] ?? ''}') ?? postSources.length;
+                final u = '${it['url'] ?? ''}'.trim();
+                if (u.isNotEmpty) postSources[idx] = u;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // 接口失败 ⇒ 这些视频没有源（不崩，图文照常显示）
+      }
+    }
     var ordinal = 0;
-    for (final p
-        in body?.querySelectorAll('div.post-video-player') ?? const <Element>[]) {
-      final src = p.attributes['data-src'] ?? '';
+    for (final p in videoEls) {
+      var src = (p.attributes['data-src'] ?? '').trim();
+      if (!src.startsWith('http')) {
+        final idx = int.tryParse(p.attributes['data-video-index'] ?? '') ?? ordinal;
+        src = postSources[idx] ?? '';
+      }
       if (!src.startsWith('http')) continue;
       ordinal++;
       var label = '';
       var prev = p.previousElementSibling;
       while (prev != null) {
-        if (prev.localName == 'h2') {
+        if (prev.localName == 'h2' || prev.localName == 'h3') {
           label = prev.text.trim();
           break;
         }
@@ -701,9 +877,11 @@ class HuangguoSite extends SiteUi {
       tags: tags,
       related: parseCards(doc).where((x) => x.url != url).take(12).toList(),
       seriesPrefix: seriesPrefix(title),
+      // ★ 2026-12-29：图文正文块（段落 / 小标题 / 图片，按原文顺序）—— 没有视频时走文章浏览版式
+      blocks: blocks,
     );
-    // 看：吃瓜帖子（图文）解析出几条 —— 视频/图 全 0 就是帖子正文结构变了。
-    if (AppSettings.i.logConsole) debugPrint('[DETAIL] ${_f.site.name} 子解析=吃瓜帖子 path=${url.length <= 80 ? url : url.substring(0, 80)} 视频=${det.videos.length} 图=${det.images.length} 相关=${det.related.length} ms=${sw.elapsedMilliseconds}');
+    // 看：吃瓜帖子（图文）解析出几条 —— 视频/图/块 全 0 就是帖子正文结构变了。
+    if (AppSettings.i.logConsole) debugPrint('[DETAIL] ${_f.site.name} 子解析=吃瓜帖子 path=${url.length <= 80 ? url : url.substring(0, 80)} 视频=${det.videos.length} 图=${det.images.length} 块=${det.blocks.length} 相关=${det.related.length} ms=${sw.elapsedMilliseconds}');
     return det;
   }
 
@@ -938,11 +1116,12 @@ class HuangguoSite extends SiteUi {
 
 // ===== 本站专属清单（2026-10-03 从 lib/sites.dart 下放 ✓；循环 import 允许 ✓）=====
 
+// ★ 2026-12-29（新站新 UI）：频道页子 tab 只剩 3 个（旧版有 4 个「独家原创」）
+//   实测（91e8b.ynnaguvm.cc/ai-duanju/，2026-12-29）：按钮文字「最近更新（最新更新）/ 当前热播 / 精选推荐」
 const List<SiteTab> hgSorts = [
-  SiteTab('latest', '最新更新'),
+  SiteTab('latest', '最近更新'),
   SiteTab('hot', '当前热播'),
-  SiteTab('original', '独家原创'),
-  SiteTab('random', '随机推荐'),
+  SiteTab('random', '精选推荐'),
 ];
 
 // ===== 本站档案（2026-10-03 从 lib/sites.dart 的 kSites 下放 ✓）=====
@@ -953,36 +1132,50 @@ const SiteEntry kSite06 = SiteEntry(
     template: SiteTemplate.huangguo,
     iconUrl: '/favicon.ico',
     assetIcon: 'assets/site_icons/huangguo.png', // ★ 2026-10-12 内置图标（抓一次、零网络 ✅）
-    // ★ 2026-12-22（用户指定）：官网域名换成 CloudFront 新域名
-    //   旧 `huangguoai.com` 实测已不可用（本机/代理 DNS 解析成 0.0.0.0 连不上）；
-    //   新域名实测 200 ✅：`/` 257,091 B、`/api/videos` 200 JSON、`/ranks/hot/` 200、
-    //   `/topics/` 200、`/ai-manju/` 200
-    //   ☑️ 站方同时改版（未动，等用户指令）：`/chigua/` 301 → `/blog/`；
-    //     `/ai-huanlian/`、`/ai-mogai/` 均 410 Gone（旧域名同样如此）
-    hosts: ['d2f1636icqru0f.cloudfront.net'],
+    // ★ 2026-12-29（用户报「黄果打开显示网络错误，点重试会跳到黄果其他域名正常访问」+
+    //   「重新抓取黄果的分类和首页展示」）：**官网换域名 + 新 UI** ⇒ 域名与分类全部照站点新导航重抓 ✅
+    //   🛢️ 实测（2026-12-29）：
+    //     · 旧 `huangguoai.com` → DNS 0.0.0.0（不可解析）；
+    //       旧 `d2f1636icqru0f.cloudfront.net` → **HTTP 403**（CloudFront「Request blocked」）
+    //       ⇒ 这就是 App 里打开报错的原因
+    //     · 官方最新地址页 `huangguoai.ai` 列 3 条线路：
+    //         线路 01 推荐首选 `91e8b.ynnaguvm.cc` → 200（主站，261 KB）
+    //         线路 03 应急备用 `228ae.ywvqegjre.cc` → 200（主站，260 KB）
+    //         （线路 02 = 那个已 403 的 cloudfront）
+    //       ⇒ hosts 配这两个（01 优先，失败自动轮换 03）
+    //     · 新导航（`nav.hg-topbar-nav` / `hg-home-nav`，顺序原样）：
+    //        首页 `/` · 黄果原创 `/original/` · AI短剧 `/ai-duanju/` · AI漫剧 `/ai-manju/`
+    //        · 专题 `/topics/` · 排行榜 `/ranks/hot/` · 博客 `/blog/`
+    //        （博客子分类：黑料吃瓜 `/blog/gossip/`、短剧剧评 `/blog/reviews/`）
+    //     · 旧分类已下架：`/ai-huanlian/`（AI换脸）、`/ai-mogai/`（AI魔改）410；
+    //       `/chigua/` 301 → `/blog/`；首页路径从 `/home` 变成 `/`
+    //     · 黄果原创下还有两个子分类：`/original/duanju/` 原创短剧、`/original/manju/` 原创漫剧
+    //       （都实测 200，hg-drama-card 网格）
+    //     · `/go-home/`（最新网址）、`/download/`（APP 下载）、黄果游戏（站外）是入口/下载页，不是内容，不做 tab
+    hosts: ['91e8b.ynnaguvm.cc', '228ae.ywvqegjre.cc'],
     // 封面是 3:4 竖图
     portraitCovers: true,
-    // 顺序 = 站点导航原顺序：首页 / AI成人短剧 / AI成人漫剧 / AI换脸 / AI魔改
-    // → 专题 / 排行榜 / 黄果吃瓜
     // ★ 2026-10-27（用户要求）：**取消「精选推荐 / 最近上新」两个 tab，改成「首页」**
     //   「首页」的内容由 [tabBody] 提供（站点首页那套**板块行**版式 ✅）；
     //   顶栏 tab / AppBar **仍由底座渲染**（⚠️ 不走 `sitePage` —— 那是**整页替换**，
     //   会把顶栏一起吃没，用户 2026-10-27 实测报的就是这个 ☠）
     categories: [
-      SiteTab('/home', '首页'),
-      SiteTab('ai-duanju', 'AI成人短剧', hgSorts),
-      SiteTab('ai-manju', 'AI成人漫剧', hgSorts),
-      SiteTab('ai-huanlian', 'AI换脸', hgSorts),
-      SiteTab('ai-mogai', 'AI魔改', hgSorts),
+      SiteTab('/', '首页'),
+      SiteTab('/original/', '黄果原创', [
+        SiteTab('/original/', '全部'),
+        SiteTab('/original/duanju/', '原创短剧'),
+        SiteTab('/original/manju/', '原创漫剧'),
+      ]),
+      SiteTab('ai-duanju', 'AI短剧', hgSorts),
+      SiteTab('ai-manju', 'AI漫剧', hgSorts),
       SiteTab('/topics/', '专题'),
       SiteTab('/ranks/hot/', '排行榜'),
-      // 吃瓜社区：站名就叫「黄果吃瓜」（不是"吃瓜黑料"——之前起错了），
-      // 且下面带 3 个子分类，照站点导航原样。帖子卡是**横版大图**
-      // （站点桌面就是 2 列网格）→ 列表页按 key 前缀走 2 列横版
-      SiteTab('/chigua/', '黄果吃瓜', [
-        SiteTab('/chigua/', '全部'),
-        SiteTab('/chigua/remen/', '热门吃瓜'),
-        SiteTab('/chigua/yuanchuang/', 'AI原创'),
+      // 博客（原「黄果吃瓜」改版）：站方导航挂两个子分类：黑料吃瓜 / 短剧剧评
+      //   （博客列表卡已换新 UI：a.hg-cate-feed__card —— 解析见 `_hgFeedCards` ✅）
+      SiteTab('/blog/', '博客', [
+        SiteTab('/blog/', '全部'),
+        SiteTab('/blog/gossip/', '黑料吃瓜'),
+        SiteTab('/blog/reviews/', '短剧剧评'),
       ]),
     ],
     color: Color(0xFFFFB300),
@@ -1192,10 +1385,13 @@ class _HgTabListState extends State<HgTabList>
     if (_items.isEmpty && _done) {
       return Center(child: Text('暂无内容', style: TextStyle(color: kTxtSub)));
     }
+    // ★ 2026-12-29（新站新 UI）：「博客」帖子卡是横版大图（站点 CSS `aspect-ratio:2/1`、2 列网格）
+    //   ⇒ 这一 tab 用 2 列 + 2:1；视频类 tab 照旧 3 列 3:4
+    final isPost = widget.tab.key.startsWith('/blog');
     return RowsGrid(
       controller: _sc,
       count: _items.length,
-      cols: widget.site.portraitCovers ? 3 : 2, // 黄果封面 3:4 竖图 ⇒ 3 列
+      cols: isPost ? 2 : (widget.site.portraitCovers ? 3 : 2), // 黄果封面 3:4 竖图 ⇒ 3 列
       tail: _done
           ? null
           : () => const Padding(
@@ -1218,7 +1414,9 @@ class _HgTabListState extends State<HgTabList>
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: AspectRatio(
-                  aspectRatio: widget.site.portraitCovers ? 3 / 4 : 16 / 9,
+                  aspectRatio: isPost
+                      ? 2 / 1
+                      : (widget.site.portraitCovers ? 3 / 4 : 16 / 9),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -1386,7 +1584,8 @@ class _HuangguoHomePageState extends State<HuangguoHomePage>
             controller: _tab,
             children: [
               for (final c in cats)
-                c.key == '/home'
+                // ★ 2026-12-29（新站新 UI）：首页路径从 `/home` 改成 `/` ⇒ 两种都认（旧 key 兼容）
+                (c.key == '/' || c.key == '/home')
                     // 「首页」= 站点首页那套板块行 ✅
                     ? _sectionsBody()
                     // 其它 tab = 底座同款的普通分页列表（本站 `category()` 那条路）

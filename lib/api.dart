@@ -16,10 +16,14 @@ import 'sites/xvideos.dart';
 import 'sites/porna.dart';
 import 'sites/huangguo.dart';
 import 'sites/kmsvip.dart';
-import 'sites/madou.dart';
+// ☠ 2026-12-29：麻豆社（madou.club）**已整体下架**（用户指令 ✅）
+//   源码移入 `_safe/madou/`；保命 tag `kpxx-madou-saved-20261229` → `22f7309` ✅
+//   （原 import 行 = `import 'sites/madou.dart';` —— 恢复方法见 `_safe/madou/README.md` ✅）
 import 'sites/wordpress.dart';
 import 'sites/xhamster.dart';
-import 'sites/yeguodj.dart';
+// ☠ 2026-12-29：野果短剧（yeguodj.com）**已整体下架**（用户指令 ✅）
+//   源码移入 `_safe/yeguodj/`；保命 tag `kpxx-yeguodj-saved-20261229` → `22f7309` ✅
+//   （原 import 行 = `import 'sites/yeguodj.dart';` —— 恢复方法见 `_safe/yeguodj/README.md` ✅）
 // ☠ 2026-10-15：柚子短剧（youzidj.com）**已整体下架**（用户指令 ✅）
 //   源码移入 `_safe/youzidj/`；保命 tag `kpxx-youzidj-saved-20261015` → `3d94d50` ✅
 //   （原 import 行 = `import 'sites/youzidj.dart';` —— 恢复方法见 `_safe/youzidj/README.md` ✅）
@@ -95,16 +99,16 @@ class Api {
         SiteTemplate.hanime1 => _hnSite,
         SiteTemplate.xvideos => _xvSite,
         SiteTemplate.kmsvip => _kmSite,
-        SiteTemplate.madou => _mdSite,
+        // ☠ 2026-12-29：原 `SiteTemplate.madou => _mdSite,`（麻豆社）随站点下架已删——
+        //   源码在 `_safe/madou/`，恢复方法见 `_safe/madou/README.md` ✅
         SiteTemplate.pornhub => _phSite,
         SiteTemplate.xhamster => _xhSite,
         // 直播站 xHamsterLive：**没有** SiteUi 事实 ✓ —— 它的列表/房间页全在
         // `lib/sites/xhamsterlive.dart` 里自己实现 ✓（界面上也不会有人把它交给 HomePage：
         // 它 `group: SiteGroup.live` ✓，只从底栏「直播」进 ✓）
         SiteTemplate.xhamsterlive => null,
-        // 野果短剧（2026-10-08 ✅）：**自管整页**（三主 tab / 分区行 / 5 组筛选在站点文件里 ✅）；
-        // 详情走本站解析 ✅（`YeguoSite.detail` ✅），通用详情页照常 ✅
-        SiteTemplate.yeguodj => _ygSite,
+        // ☠ 2026-12-29：原 `SiteTemplate.yeguodj => _ygSite,`（野果短剧）随站点下架已删——
+        //   源码在 `_safe/yeguodj/`，恢复方法见 `_safe/yeguodj/README.md` ✅
         // ★ 2026-10-12：荔枝短剧（liz01.com）—— **自管整页**（首页分区行在站点文件里 ✅）
         SiteTemplate.liz01 => _lzSite,
         // ☠ 2026-10-15：`SiteTemplate.youzidj`（柚子短剧，youzidj.com）**已整体下架**（用户指令 ✅）
@@ -119,8 +123,8 @@ class Api {
   /// wordpress 本站专属实现（2026-10-03 站点独立改造）✓
   late final WpSite _wpSite = WpSite(_f);
 
-  /// madou 本站专属实现（2026-10-03 站点独立改造）✓
-  late final MadouSite _mdSite = MadouSite(_f);
+  // ☠ 2026-12-29：麻豆社已下架（原 `late final MadouSite _mdSite = MadouSite(_f);` 一行已删 ✅
+  //   源码在 `_safe/madou/madou.dart` ✅）
 
   /// kmsvip 本站专属实现（2026-10-03 站点独立改造）✓
   late final KmSite _kmSite = KmSite(_f);
@@ -148,8 +152,8 @@ class Api {
   /// xHamster **本站专属实现**（2026-10-03 站点独立改造 Step B）✓ —— 用同一份取数底座 `_f` ✓
   late final XhSite _xhSite = XhSite(_f);
 
-  /// 野果短剧 **本站专属实现**（2026-10-08 ✅）—— 同一份取数底座 `_f` ✅
-  late final YeguoSite _ygSite = YeguoSite(_f);
+  // ☠ 2026-12-29：野果短剧已下架（原 `late final YeguoSite _ygSite = YeguoSite(_f);` 一行已删 ✅
+  //   源码在 `_safe/yeguodj/yeguodj.dart` ✅）
 
   /// 荔枝短剧 **本站专属实现**（2026-10-12 ✅，自管整页）—— 同一份取数底座 `_f` ✅
   late final Liz01Site _lzSite = Liz01Site(_f);

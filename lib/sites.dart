@@ -6,11 +6,17 @@ import 'sites/porna.dart';
 import 'sites/wordpress.dart';
 import 'sites/huangguo.dart';
 import 'sites/pektino.dart';
-import 'sites/madou.dart';
+// ☠ 2026-12-29（**用户指令**："麻豆社也删除吧，这个站点已经关了。" ✅）：
+//   麻豆社（madou.club）**已整体下架** —— 源码 + 图标移入 **`_safe/madou/`** ✅
+//   带麻豆社的最后状态已打保命 tag：**`kpxx-madou-saved-20261229` → `22f7309`** ✅
+//   （原 import 行 = `import 'sites/madou.dart';` —— 恢复方法见 `_safe/madou/README.md` ✅）
 import 'sites/pornhub.dart';
 import 'sites/xhamster.dart';
 import 'sites/xhamsterlive.dart';
-import 'sites/yeguodj.dart';
+// ☠ 2026-12-29（**用户指令**："删除野果短剧。" ✅）：
+//   野果短剧（yeguodj.com）**已整体下架** —— 源码 + 图标移入 **`_safe/yeguodj/`** ✅
+//   带野果的最后状态已打保命 tag：**`kpxx-yeguodj-saved-20261229` → `22f7309`** ✅
+//   （原 import 行 = `import 'sites/yeguodj.dart';` —— 恢复方法见 `_safe/yeguodj/README.md` ✅）
 import 'sites/liz01.dart'; // ★ 2026-10-12：荔枝短剧（liz01.com）—— **自管整页**（Nuxt blob + 分区行）✅
 import 'sites/fans51.dart'; // ★ 2026-10-12：51fans.net —— **独立站点文件**（自研模板，非 WordPress 系 ✅）
 import 'sites/live_zhibo_site.dart'; // ★ 2026-10-24：直播聚合（api.hclyz.com，136 个平台）—— 独立站点文件 ✅
@@ -74,15 +80,11 @@ enum SiteTemplate {
   /// https 直链 mp4（实测无防盗链）。站点没有搜索页、也没有标签。
   kmsvip,
 
-  /// 麻豆社（madou.club）：WordPress + 自研主题 showcase，卡片 `article.excerpt`
-  /// （**没有 itemscope**，和上面 5 个 wordpress 站的类名完全不是一套）。
-  /// 翻页：`/page/N`、`/category/{slug}/page/N`、`/tag/{slug}/page/N`、
-  /// `/?paged=N&s=kw`（是 paged）；榜单 /likes /week /month 没有翻页。
-  /// 站点**没有发布时间** → 卡片 meta 放观看数（".post-view" 里的数字，
-  /// 站点原文是"观看(59.26K)"，只留"59.26K"）。
-  /// 详情正文只有一个玩家 iframe（dash.madou.club 的分享页）：
-  /// 分享页里 token + m3u8 路径拼出唯一播放源（见 api.dart _mdDetail）。
-  madou,
+  /// ☠ 2026-12-29（**用户指令**："麻豆社也删除吧，这个站点已经关了。" ✅）：
+  ///   原 `madou`（madou.club，WordPress + 自研主题 showcase）**已整体下架** ✅
+  ///   · 源码 18.1KB + 图标 7.9KB 已移入 **`_safe/madou/`**（含恢复说明 README ✅）
+  ///   · 保命 tag：**`kpxx-madou-saved-20261229` → `22f7309`** ✅
+  ///   · 原枚举值 `madou,` 就写在这一段（现删除 ✅）—— 恢复方法见 README ✅
 
   /// Pornhub（cn.pornhub.com，用户指定）：**中文站是域名自带的**
   /// （`<html class="language-cn" lang="cn">`，标题/导航/分类名全中文，不用选语言）。
@@ -128,12 +130,12 @@ enum SiteTemplate {
   /// 只在底栏「直播」宫格里出现 ✓（`group: SiteGroup.live` ✓）。
   xhamsterlive,
 
-  /// 野果短剧（yeguodj.com，2026-10-08 新增 ✅）—— **第二个"自管整页"的站点** ✅
-  /// （第一个 = xhamsterlive ✅）：三主 tab（推荐 / 探索 / 排行榜）+ 分区行（每区 4 条 + 「查看更多 ›」）
-  /// + 5 组筛选胶囊 —— 全是站点专有版式 ⇒ 整页在 `lib/sites/yeguodj.dart` 的 `YgHomePage` ✅
-  /// （底座唯一使用点 = `home_page.dart:580` 那句 `sitePage` ✅ —— 那里**不认站名** ✅）。
-  /// 详情**仍走通用详情页** ✅：本站只提供解析（`YeguoSite.detail` ✅）与元信息行 ✅。
-  yeguodj,
+  /// ☠ 2026-12-29（**用户指令**："删除野果短剧。" ✅）：
+  ///   原 `yeguodj`（yeguodj.com，2026-10-08 新增 ✅）**已整体下架** ✅
+  ///   · 源码 68.6KB + 图标 17.8KB 已移入 **`_safe/yeguodj/`**（含恢复说明 README ✅）
+  ///   · 保命 tag：**`kpxx-yeguodj-saved-20261229` → `22f7309`** ✅
+  ///   · 原枚举值 `yeguodj,` 就写在这一段（现删除 ✅）—— 恢复方法见 README ✅
+  ///   （它原来是「自管整页」的站点：三主 tab + 分区行 + 5 组筛选，整页在 `YgHomePage`）
 
   /// ☠ 2026-10-15（**用户指令**："柚子短剧不搞了…删除柚子短剧，放入安全区" ✅）：
   ///   原 `youzidj`（youzidj.com，2026-10-11 新增 ✅；10-12 删过当天恢复 ✅）**已整体下架** ✅
@@ -356,15 +358,14 @@ const List<SiteEntry> kSites = [
   kSite09,
   kSite10,
   kSite11,
-  kSite12,
+  // ☠ 麻豆社（kSite12）2026-12-29 已下架（用户指令）⇒ 原 `kSite12,` 已删，源码在 `_safe/madou/` ✅
   kSite13,
   kSite14,
   // ★ 51fans.net（kSite17）—— **用户 2026-11-15 指定：默认排序移到 xHamster(kSite14) 后面** ✅
   //   独立站点文件 `sites/fans51.dart`（自研模板，不走 `wordpress.dart` ✅）
   //   ⚠️ 与 kSite05 的 `51fans`（`51fans1.com`）**不是同一个站** ✅
   kSite17,
-  // 野果短剧（kSite15 ✅ 2026-10-08 新增）：紧接 kSite14 之后 ✅
-  kSite15,
+  // ☠ 野果短剧（kSite15）2026-12-29 已下架（用户指令）⇒ 原 `kSite15,` 已删，源码在 `_safe/yeguodj/` ✅
   // ⚠️ 黄果短剧（kSite06 ✓）—— **用户指定挪到野果之后** ✅（就挪这一行 ☑️ ——
   //   它的档案本身在 `lib/sites/huangguo.dart:571`，那边**一个字都没改** ✗ ✅）
   kSite06,

@@ -1068,4 +1068,41 @@
 ///     不摘就顶不上去，二选一，按用户要求选"顶上去"。
 ///   ☑️ 未验证：iOS / 安卓真机（同一套 Flutter API，Windows 调试端已实测入口行为）
 ///   号序：本次云推 ⇒ **1.7.9** ☑️（versionCode 179）
-const String kAppVersion = '1.7.9';
+///
+/// ★ 2026-12-29：**1.7.9 → 1.8.0**（91吃瓜新 UI + 黄果短剧换域名/新 UI/博客 + 下架野果、麻豆社）：
+///
+///   【91吃瓜】（用户：「网站更新了新 UI，现在没有封面了」+「网站分类变了你就修啊」）
+///     · 封面：新 UI 卡片脚本改成**双引号 + 斜杠转义**
+///       `loadBannerDirect("https:\/\/pic.biacea.cn\/…jpeg", …)`；旧正则只认单引号 ⇒ 全空。
+///       修：`wordpress.dart` 的 `parseArticles` 增加「仅 91吃瓜 生效」的双引号分支 + `\/`→`/`
+///       （实测 首页/分类/第2页/搜索 4 页 115 处全双引号、0 单引号；解析后 20/30/30/30 全有封面）
+///     · 分类照新导航：新增 `stjx` ST精选、`xyjj` 校园禁忌；删 `xsjlb` 师生专栏（404）；
+///       `sstp` 改名「实时监控」；`wish`（求瓜心愿墙）/`contribution`（投稿中心）是功能页非文章列表，没进 tab
+///
+///   【黄果短剧】（用户：「网站进不去…点击重试会跳到黄果其他域名正常访问」+「重新抓取分类和首页展示」）
+///     · 旧域名已废：`huangguoai.com` DNS 0.0.0.0；`d2f1636icqru0f.cloudfront.net` HTTP 403
+///       ⇒ 换官方最新地址页 `huangguoai.ai` 的线路：`91e8b.ynnaguvm.cc`（01）+ `228ae.ywvqegjre.cc`（03）
+///     · 分类照新站导航：首页 `/`（旧 `/home` 404）· 黄果原创 `/original/`（子：原创短剧/原创漫剧）
+///       · AI短剧 `ai-duanju`（子：最近更新/当前热播/精选推荐）· AI漫剧 `ai-manju` · 专题 · 排行榜
+///       · 博客 `/blog/`（子：黑料吃瓜 `/blog/gossip/`、短剧剧评 `/blog/reviews/`）
+///       删 AI换脸 / AI魔改（410）；「黄果吃瓜」换「博客」
+///     · 首页板块照旧解析出 5 个：黄果原创 / 精选推荐 / 最近上新 / 热播短剧 / 专题推荐
+///     · 新 UI 解析适配：`/topics/` 分页 `/topics/page/N/`；`/blog/` 新卡 `a.hg-cate-feed__card`；
+///       频道/原创页只取 `.hg-card-grid.is-active`（避开隐藏面板）；「精选推荐」改走页面 `/ai-duanju/random/`
+///       （JSON `sort=random` 返回「请求参数无效」）；博客 tab 2 列 + 2:1 横图
+///
+///   【黄果 博客】
+///     · 黑料吃瓜 帖子视频：新 UI 的 `div.post-video-player` 不再带 `data-src`，改用
+///       `data-post-id` + `data-video-index` ⇒ 调 `POST /api/posts/<id>/playback` 取 `data.videos`
+///       按 index 对上（实测 1349 / 1348 各 1 条 m3u8、m3u8 200 + AES-128 ✅）
+///     · 短剧剧评 是图文：新增 `ArticleBlock`（段落/小标题/图片按原文顺序），
+///       `DetailPage` 新增「文章模式」（`videos 空 && blocks 非空` ⇒ **不渲染播放器**，
+///       标题 + 时间 + 全文图文满宽显示，点图可看大图）—— 实测 /archives/1350/ 23 块（H4/T7/I12）
+///
+///   【下架站点】
+///     · 野果短剧（2026-12-29，用户指令）→ `_safe/yeguodj/`，保命 tag `kpxx-yeguodj-saved-20261229` → 22f7309
+///     · 麻豆社（2026-12-29，用户指令「站点已经关了」）→ `_safe/madou/`，tag `kpxx-madou-saved-20261229` → 22f7309
+///     · 两站从 `sites.dart`（import / 枚举 / kSites）与 `api.dart`（import / switch / 实例）摘除 ✅
+///
+///   号序：本次云推 ⇒ **1.8.0** ☑️（versionCode 180）
+const String kAppVersion = '1.8.0';

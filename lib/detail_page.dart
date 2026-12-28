@@ -1036,6 +1036,11 @@ class DetailPageState extends State<DetailPage> implements RouteAware {
     final idx = videos.isEmpty
         ? 0
         : (_switcher?.index.value ?? 0).clamp(0, videos.length - 1).toInt();
+    // ★ 2026-12-29（用户：「黄果短剧下面的短剧剧评都是图文。详情页你只需要展示完整的文章图文就行，
+    //   播放器不需要显示出来。就是正常的文章浏览页面就行」）：
+    //   有正文块且没有视频 ⇒ 走「文章浏览」版式：标题 + 时间 + 段落/小标题/图片按原文顺序全宽显示。
+    //   `blocks` 只有黄果图文帖子（`postDetail`）会给 ⇒ 视频帖和其它站点零变化 ✅
+    final articleMode = d != null && videos.isEmpty && d.blocks.isNotEmpty;
     // ★ 全屏顶部标题的集标签：与详情页选集胶囊**同一份** `ArticleVideo.label`（下标同 `_switcher.index`）——
     //   多集时全屏标题拼成 `文章标题 · 第 N 集`（换集实时变 ✅）；单集/电影用不到（全屏侧不加后缀 ✅）
     final epLabels = <String>[for (final v in videos) v.label];
@@ -1095,7 +1100,7 @@ class DetailPageState extends State<DetailPage> implements RouteAware {
               // 现在：播放器固定顶部（不滚动 ✓），下方信息**单独滚动** ✓
               : Column(
                   children: [
-                      if (videos.isNotEmpty || d.images.isNotEmpty)
+                      if (!articleMode && (videos.isNotEmpty || d.images.isNotEmpty))
                         PlayerWidget(
                           key: _playerKey,
                         // 不换 key：换片由播放器内部复用同一实例开新源
@@ -1147,8 +1152,13 @@ class DetailPageState extends State<DetailPage> implements RouteAware {
                           }
                           return false; // ⚠️ 不拦截：滚动行为一字不动 ✓
                         },
-                        child: ListView(
-                          children: [
+                        child: articleMode
+                            ? ListView(
+                                padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
+                                children: _articleChildren(context, d),
+                              )
+                            : ListView(
+                                children: [
                     Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
@@ -1501,6 +1511,74 @@ class DetailPageState extends State<DetailPage> implements RouteAware {
                       ],
                 ),
     );
+  }
+
+  /// ★ 2026-12-29：图文文章版式（黄果短剧「短剧剧评」）——
+  ///   标题 + 时间 + 正文块（段落 / 小标题 / 图片，按站点原文顺序；图片满宽不裁切、点开可看大图）。
+  ///   没有播放器、没有选集、没有「剧照」横条 —— 就是正常文章浏览页 ✅
+  List<Widget> _articleChildren(BuildContext context, ArticleDetail d) {
+    final imgs = <String>[
+      for (final b in d.blocks)
+        if (b.kind == 'image') b.url
+    ];
+    final out = <Widget>[
+      Text(d.title,
+          style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: kTxt,
+              height: 1.35)),
+    ];
+    if (_fmtTime(d.time).isNotEmpty) {
+      out.add(const SizedBox(height: 6));
+      out.add(Row(children: [
+        const Icon(Icons.local_fire_department, size: 15, color: Colors.red),
+        const SizedBox(width: 4),
+        Text(_fmtTime(d.time), style: TextStyle(fontSize: 12, color: kTxtSub)),
+      ]));
+    }
+    var imgIdx = 0;
+    for (final b in d.blocks) {
+      if (b.kind == 'image') {
+        final i = imgIdx++;
+        out.add(Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 8),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (AppSettings.i.logConsole) {
+                debugPrint('[DETAIL] 打开文章图 idx=$i n=${imgs.length}');
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  settings: const RouteSettings(name: '图片查看'),
+                  builder: (_) =>
+                      PageBg(child: PhotoViewerPage(urls: imgs, initial: i)),
+                ),
+              );
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: FetchedImage(url: b.url, fit: BoxFit.contain, memWidth: 1080),
+            ),
+          ),
+        ));
+      } else if (b.kind == 'heading') {
+        out.add(Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 4),
+          child: Text(b.text,
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.bold, color: kTxt)),
+        ));
+      } else {
+        out.add(Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(b.text,
+              style: TextStyle(fontSize: 15, height: 1.75, color: kTxt)),
+        ));
+      }
+    }
+    return out;
   }
 
   /// 分类名（站点清单里有就用中文名，没有就显示 slug）

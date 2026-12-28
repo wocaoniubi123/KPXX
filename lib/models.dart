@@ -98,6 +98,13 @@ class ArticleDetail {
   ///   空串 = 不显示 ✅ ⇒ 现有站点默认空 ⇒ **行为零变化** ✅。
   final String metaLine;
 
+  /// ★ 2026-12-29（新增 · 可选 · 黄果短剧「短剧剧评」用）：
+  ///   图文文章正文的块 —— **按站点正文原顺序**（段落 / 小标题 / 图片）。
+  ///   非空且没有视频 ⇒ 详情页走「文章浏览」版式：标题 + 时间 + 正文图文全宽显示，
+  ///   **不显示播放器 / 选集 / 剧照横条** ✅
+  ///   默认空数组 ⇒ 其它站点零变化 ✅
+  final List<ArticleBlock> blocks;
+
   ArticleDetail({
     required this.title,
     required this.time,
@@ -110,5 +117,22 @@ class ArticleDetail {
     this.duration = '',
     required this.seriesPrefix,
     this.metaLine = '',
+    this.blocks = const [],
   });
+}
+
+/// 图文文章正文的一块（按站点正文原顺序）
+class ArticleBlock {
+  /// 'text' = 段落 · 'heading' = 小标题 · 'image' = 图片
+  final String kind;
+
+  /// 文字块的内容（image 时为空串）
+  final String text;
+
+  /// 图片块的地址（text 时为空串）
+  final String url;
+
+  const ArticleBlock.text(this.text) : kind = 'text', url = '';
+  const ArticleBlock.heading(this.text) : kind = 'heading', url = '';
+  const ArticleBlock.image(this.url) : kind = 'image', text = '';
 }
