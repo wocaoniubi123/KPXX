@@ -953,7 +953,13 @@ const SiteEntry kSite06 = SiteEntry(
     template: SiteTemplate.huangguo,
     iconUrl: '/favicon.ico',
     assetIcon: 'assets/site_icons/huangguo.png', // ★ 2026-10-12 内置图标（抓一次、零网络 ✅）
-    hosts: ['huangguoai.com'],
+    // ★ 2026-12-22（用户指定）：官网域名换成 CloudFront 新域名
+    //   旧 `huangguoai.com` 实测已不可用（本机/代理 DNS 解析成 0.0.0.0 连不上）；
+    //   新域名实测 200 ✅：`/` 257,091 B、`/api/videos` 200 JSON、`/ranks/hot/` 200、
+    //   `/topics/` 200、`/ai-manju/` 200
+    //   ☑️ 站方同时改版（未动，等用户指令）：`/chigua/` 301 → `/blog/`；
+    //     `/ai-huanlian/`、`/ai-mogai/` 均 410 Gone（旧域名同样如此）
+    hosts: ['d2f1636icqru0f.cloudfront.net'],
     // 封面是 3:4 竖图
     portraitCovers: true,
     // 顺序 = 站点导航原顺序：首页 / AI成人短剧 / AI成人漫剧 / AI换脸 / AI魔改

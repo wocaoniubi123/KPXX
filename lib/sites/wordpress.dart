@@ -222,6 +222,24 @@ class WpSite extends SiteUi {
           break;
         }
       }
+      // ★ 2026-12-29（用户报「91吃瓜 网站更新了新 UI，现在没有封面了」）：**91吃瓜 新版把
+      //   loadBannerDirect 改成 双引号 + 斜杠转义** —— 只对 91吃瓜 生效，其余 WP 站不动 ✅
+      //   🛢️ 实测（`www.91cg1.com/`，2026-12-29）：首页 / 分类页 / 第 2 页 / 搜索页 4 个列表页
+      //   里的 loadBannerDirect 调用**全是双引号**（单引号 0 处），且 URL 里的 `/` 写成 `\/`：
+      //   ```html
+      //   loadBannerDirect("https:\/\/pic.biacea.cn\/upload_01\/xiao\/20261223\/2026122320160279724.jpeg", "", document.querySelector('#post-card-133492'), …)
+      //   ```
+      //   上面那条单引号正则只认 `loadBannerDirect('…'` ⇒ 20 张真卡片一张封面都取不到 ⇒ 全空白。
+      //   z-bg-loader-url / x-bg-loader-url / img[data-src] 在 91吃瓜 新页面里实测也是 0 处。
+      if (cover.isEmpty && _f.site.name == '91吃瓜') {
+        for (final s in el.querySelectorAll('script')) {
+          final m = RegExp('loadBannerDirect\\("([^"]+)"').firstMatch(s.text);
+          if (m != null) {
+            cover = m.group(1)!.replaceAll(r'\/', '/');
+            break;
+          }
+        }
+      }
       // ★ 2026-10-27（用户实测"51吃瓜封面改版了"）：**站点已改成懒加载属性**
       //   🛢️ 实测原文（`/category/wpcz/`，2026-10-27）：
       //   ```html
@@ -696,28 +714,50 @@ const SiteEntry kSite03 = SiteEntry(
     assetIcon: 'assets/site_icons/91chigua.png', // ★ 2026-10-12 内置图标（抓一次、零网络 ✅）
     // 2026-09-29 实测：/category/zxcghl/ 会 302 到 www.91cg1.com 后返回 30 篇文章（同模板站）
     hosts: ['91cg1.com', 'www.91cg1.com'],
+    // ★ 2026-12-29（用户：「网站分类变了你就修啊」）：**照 91cg1.com 新 UI 导航原顺序重新登记** ✅
+    //   🛢️ 实测（`www.91cg1.com/` 首页 `#navbar` + `#menu-menu-1`，2026-12-29 存页分析）：
+    //     · 新增 4 个：`stjx`（ST精选）、`wish`（求瓜心愿墙）、`contribution`（投稿中心）、`xyjj`（校园禁忌）
+    //     · 删除 1 个：`xsjlb`（师生专栏）—— 实测 HTTP 404，站点已下架
+    //     · 改名 1 个：`sstp` 站方现在叫「实时监控」（原登记「实时偷拍」）
+    //     · 其余 21 个 slug 全在，`/category/<slug>/` 实测 200 ✅
+    //   ⚠️ 只有 2 个新分类是**文章列表**，进了 tab：
+    //        `stjx` → 30 条、`xyjj` → 30 条（封面 30/30 都能取到）✅
+    //      另外 2 个是**站方功能页、不是文章列表**，没进 tab（加进来只会是空列表）：
+    //        `wish`（求瓜心愿墙）→ 页面是心愿记录卡 `<article class="record-card">`，0 张 `post-card`；
+    //        `contribution`（投稿中心）→ 纯入口/表单页，0 张文章卡。
+    //      `91严选` 那组是静态页/外链（/app1.html 等），同样不是分类、不进 tab。
+    //   ⚠️ 站方把分类分了组（午夜影院 / 91吃瓜TOP榜 / 91热瓜追踪 / 91瓜友爆料 / 91特辑 / 私密精选），
+    //      App 这里继续**平铺 tab**（与旧版、51吃瓜 同一形态）；顺序 = 站点导航顺序：
+    //      直达 6 个 → 午夜影院 4 个 → TOP榜 2 个 → 热瓜追踪 4 个 → 瓜友爆料 3 个 → 91特辑 3 个 → 私密精选 2 个
     categories: [
       SiteTab('zxcghl', '今日吃瓜'),
-      SiteTab('sports-live', '体育直播'),
       SiteTab('dydj', 'AI短剧'),
-      SiteTab('rsdg', '最高点击'),
-      SiteTab('zdtop', '91周榜'),
-      SiteTab('ydtop', '91月榜'),
-      SiteTab('bcdg', '必吃大瓜'),
-      SiteTab('whhl', '网红黑料'),
-      SiteTab('mxhl', '明星黑料'),
-      SiteTab('qwys', '社会奇闻'),
+      SiteTab('stjx', 'ST精选'), // ★ 2026-12-29 新增
       SiteTab('mrds', '每日大赛'),
-      SiteTab('sstp', '实时偷拍'),
+      SiteTab('sstp', '实时监控'), // ★ 2026-12-29 改名（原「实时偷拍」）
+      SiteTab('rsdg', '最高点击'),
+      // 午夜影院
       SiteTab('lpsd', '深夜撸片'),
       SiteTab('hjll', '海角乱伦'),
       SiteTab('91th', '91探花'),
       SiteTab('crdm', '成人动漫'),
-      SiteTab('xsjlb', '师生专栏'),
+      // 91吃瓜TOP榜
+      SiteTab('zdtop', '91周榜'),
+      SiteTab('ydtop', '91月榜'),
+      // 91热瓜追踪
+      SiteTab('bcdg', '必吃大瓜'),
+      SiteTab('whhl', '网红黑料'),
+      SiteTab('mxhl', '明星黑料'),
+      SiteTab('qwys', '社会奇闻'),
+      // 91瓜友爆料
+      SiteTab('xyjj', '校园禁忌'), // ★ 2026-12-29 新增
       SiteTab('fclv', '反差靓女'),
       SiteTab('tgqg', '投稿求瓜'),
+      // 91特辑
       SiteTab('gcwh', '网黄合集'),
       SiteTab('aikj', '明星AI'),
+      SiteTab('sports-live', '体育直播'), // 2026-12-29：站方把它从顶部移到了「91特辑」组后面
+      // 私密精选
       SiteTab('zptp', '自拍偷拍'),
       SiteTab('lqzk', '猎奇重口'),
     ],
