@@ -29,7 +29,12 @@ jobs:
     #   ⚠️ 已核实本 workflow **没有任何架构相关写法**（无 brew、无 /usr/local、无 opt/homebrew、
     #      无 x86_64/arm64 硬编码）⇒ 换 arm64 **不会**出现路径问题 ✅
     #   ⚠️ 别选 `-large` / `-xlarge`（付费大机器，免费额度不覆盖）
-    runs-on: macos-15
+    # ★ 2026-12-29（用户拍板 A）：`macos-15` → **`macos-15-intel`**
+    #   🛢️ 1.8.0 的两次 run（52365309869 attempt 1/2）都是排队 15 分 1 秒后被 cancelled：
+    #     runner_name 空、steps_count=0，GitHub 注解原文：
+    #     「Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.」
+    #   ⇒ 换 Intel 标签（x64 队列）；本 workflow 无架构硬编码（无 brew 安装、无 /usr/local、无 arm64 写法）
+    runs-on: macos-15-intel
     # 发 Releases 需要写权限 ✓
     permissions:
       contents: write
